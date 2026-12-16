@@ -30,6 +30,7 @@ import { useSubscription } from '@entities/subscription-info-store'
 import { getIconFromLibrary } from '@shared/utils/config-parser'
 import { TemplateEngine } from '@shared/utils/template-engine'
 import { useAppConfig } from '@entities/app-config-store'
+import { createHappLink } from '@shared/utils/happ-link'
 import { vibrate } from '@shared/utils/vibrate'
 import { useTranslation } from '@shared/hooks'
 
@@ -42,13 +43,13 @@ const HAPP_CRYPT5_BUTTON_TYPES = new Set(['HAPP_CRYPT5_LINK', 'happCrypt5Link'])
 const SHOW_QR_BUTTON_TYPES = new Set(['SHOW_QR', 'showQr', 'showQRCode'])
 const HAPP_CRYPT5_TEMPLATE = '{{HAPP_CRYPT5_LINK}}'
 const SHOW_QR_TEMPLATE = '{{SHOW_QR}}'
-const HAPP_CRYPT5_ERROR_TITLE = {
-    en: 'Happ crypt5 link error',
-    ru: 'Ошибка ссылки Happ crypt5'
+const HAPP_LINK_ERROR_TITLE = {
+    en: 'Happ link error',
+    ru: 'Ошибка ссылки Happ'
 }
-const HAPP_CRYPT5_ERROR_MESSAGE = {
-    en: 'Failed to create Happ crypt5 link',
-    ru: 'Не удалось создать ссылку Happ crypt5'
+const HAPP_LINK_ERROR_MESSAGE = {
+    en: 'Failed to create Happ link',
+    ru: 'Не удалось создать ссылку Happ'
 }
 
 interface IProps {
@@ -68,33 +69,6 @@ function getButtonLinkTemplate(button: TSubscriptionPageButtonConfig): string | 
     }
 
     return undefined
-}
-
-async function createHappCrypt5Link(apiUrl: string, url: string): Promise<string> {
-    const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ url })
-    })
-
-    if (!response.ok) {
-        throw new Error(`Happ crypt5 proxy responded with ${response.status}`)
-    }
-
-    const data: unknown = await response.json()
-
-    if (data && typeof data === 'object') {
-        const payload = data as Record<string, unknown>
-        const link = payload.link
-
-        if (typeof link === 'string' && link.startsWith('happ://crypt5/')) {
-            return link
-        }
-    }
-
-    throw new Error('Happ crypt5 proxy returned an invalid link')
 }
 
 export const InstallationGuideConnector = (props: IProps) => {
@@ -154,38 +128,38 @@ export const InstallationGuideConnector = (props: IProps) => {
         const linkTemplate = getButtonLinkTemplate(button) ?? subscriptionUrl
 
         if (linkTemplate.includes(HAPP_CRYPT5_TEMPLATE)) {
-            const happCrypt5Link = await createHappCrypt5Link(happCrypt5ApiUrl, subscriptionUrl)
-            return formatButtonUrl(button, linkTemplate.replaceAll(HAPP_CRYPT5_TEMPLATE, happCrypt5Link))
+            const happLink = await createHappLink(happCrypt5ApiUrl, subscriptionUrl)
+            return formatButtonUrl(button, linkTemplate.replaceAll(HAPP_CRYPT5_TEMPLATE, happLink))
         }
 
         const formattedUrl = formatButtonUrl(button, linkTemplate)
 
         if (HAPP_CRYPT5_BUTTON_TYPES.has(buttonType)) {
-            return await createHappCrypt5Link(happCrypt5ApiUrl, formattedUrl)
+            return await createHappLink(happCrypt5ApiUrl, formattedUrl)
         }
 
         return formattedUrl
     }
 
-    const showHappCrypt5Error = (error: unknown) => {
+    const showHappLinkError = (error: unknown) => {
         notifications.show({
-            title: t(HAPP_CRYPT5_ERROR_TITLE),
-            message: error instanceof Error ? error.message : t(HAPP_CRYPT5_ERROR_MESSAGE),
+            title: t(HAPP_LINK_ERROR_TITLE),
+            message: error instanceof Error ? error.message : t(HAPP_LINK_ERROR_MESSAGE),
             color: 'red'
         })
     }
 
     const openQrModal = async () => {
-        let happCrypt5Link: string
+        let happLink: string
 
         try {
-            happCrypt5Link = await createHappCrypt5Link(happCrypt5ApiUrl, subscriptionUrl)
+            happLink = await createHappLink(happCrypt5ApiUrl, subscriptionUrl)
         } catch (error) {
-            showHappCrypt5Error(error)
+            showHappLinkError(error)
             return
         }
 
-        const qrCode = renderSVG(happCrypt5Link, {
+        const qrCode = renderSVG(happLink, {
             whiteColor: '#FFFFFF',
             blackColor: '#000000'
         })
@@ -209,7 +183,7 @@ export const InstallationGuideConnector = (props: IProps) => {
                         fullWidth
                         leftSection={<IconCopy />}
                         onClick={() => {
-                            copy(happCrypt5Link)
+                            copy(happLink)
                             notifications.show({
                                 title: t(baseTranslations.linkCopied),
                                 message: t(baseTranslations.linkCopiedToClipboard),
@@ -245,7 +219,7 @@ export const InstallationGuideConnector = (props: IProps) => {
                 formattedUrl = await resolveButtonUrl(button)
             }
         } catch (error) {
-            showHappCrypt5Error(error)
+            showHappLinkError(error)
             return
         }
 

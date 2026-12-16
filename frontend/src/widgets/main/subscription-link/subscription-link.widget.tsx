@@ -15,6 +15,7 @@ import { joinURL } from 'ufo'
 
 import { constructSubscriptionUrl } from '@shared/utils/construct-subscription-url'
 import { useSubscription } from '@entities/subscription-info-store'
+import { createHappLink } from '@shared/utils/happ-link'
 import { vibrate } from '@shared/utils/vibrate'
 import { useTranslation } from '@shared/hooks'
 
@@ -23,30 +24,6 @@ import classes from './subscription-link.module.css'
 interface IProps {
     hideGetLink: boolean
     supportUrl: string
-}
-
-async function createHappLink(apiUrl: string, url: string): Promise<string> {
-    const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url })
-    })
-
-    if (!response.ok) {
-        throw new Error(`Happ link proxy responded with ${response.status}`)
-    }
-
-    const data: unknown = await response.json()
-
-    if (data && typeof data === 'object') {
-        const link = (data as Record<string, unknown>).link
-
-        if (typeof link === 'string' && link.startsWith('happ://')) {
-            return link
-        }
-    }
-
-    throw new Error('Happ link proxy returned an invalid link')
 }
 
 export const SubscriptionLinkWidget = ({ supportUrl, hideGetLink }: IProps) => {
