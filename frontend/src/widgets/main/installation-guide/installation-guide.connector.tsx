@@ -43,6 +43,7 @@ const HAPP_CRYPT5_BUTTON_TYPES = new Set(['HAPP_CRYPT5_LINK', 'happCrypt5Link'])
 const SHOW_QR_BUTTON_TYPES = new Set(['SHOW_QR', 'showQr', 'showQRCode'])
 const HAPP_CRYPT5_TEMPLATE = '{{HAPP_CRYPT5_LINK}}'
 const SHOW_QR_TEMPLATE = '{{SHOW_QR}}'
+const INCY_CRYPT1_TEMPLATE = '{{INCY_CRYPT1_LINK}}'
 const HAPP_LINK_ERROR_TITLE = {
     en: 'Happ link error',
     ru: 'Ошибка ссылки Happ'
@@ -94,6 +95,13 @@ export const InstallationGuideConnector = (props: IProps) => {
 
     const platformApps = platforms[selectedPlatform]!.apps
     const selectedApp = platformApps[selectedAppIndex] ?? platformApps[0]
+    const isIncy = selectedApp?.name.trim().toLowerCase() === 'incy'
+    const hasConfiguredQr = selectedApp?.blocks.some((block) =>
+        block.buttons?.some((button) =>
+            SHOW_QR_BUTTON_TYPES.has(getButtonType(button)) ||
+            getButtonLinkTemplate(button) === SHOW_QR_TEMPLATE
+        )
+    )
 
     const availablePlatforms = (
         Object.entries(hasPlatformApps) as [TSubscriptionPagePlatformKey, boolean][]
@@ -150,16 +158,29 @@ export const InstallationGuideConnector = (props: IProps) => {
     }
 
     const openQrModal = async () => {
-        let happLink: string
+        let qrLink: string
 
         try {
-            happLink = await createHappLink(happCrypt5ApiUrl, subscriptionUrl)
+            qrLink = isIncy
+                ? TemplateEngine.formatWithMetaInfo(INCY_CRYPT1_TEMPLATE, {
+                    username: subscription.user.username,
+                    subscriptionUrl
+                })
+                : await createHappLink(happCrypt5ApiUrl, subscriptionUrl)
         } catch (error) {
-            showHappLinkError(error)
+            if (isIncy) {
+                notifications.show({
+                    title: 'INCY',
+                    message: error instanceof Error ? error.message : 'INCY link error',
+                    color: 'red'
+                })
+            } else {
+                showHappLinkError(error)
+            }
             return
         }
 
-        const qrCode = renderSVG(happLink, {
+        const qrCode = renderSVG(qrLink, {
             whiteColor: '#FFFFFF',
             blackColor: '#000000'
         })
@@ -183,7 +204,7 @@ export const InstallationGuideConnector = (props: IProps) => {
                         fullWidth
                         leftSection={<IconCopy />}
                         onClick={() => {
-                            copy(happLink)
+                            copy(qrLink)
                             notifications.show({
                                 title: t(baseTranslations.linkCopied),
                                 message: t(baseTranslations.linkCopiedToClipboard),
@@ -204,6 +225,20 @@ export const InstallationGuideConnector = (props: IProps) => {
         const buttonType = getButtonType(button)
         const linkTemplate = getButtonLinkTemplate(button)
         let formattedUrl: string | undefined
+
+        // Keep INCY deep-link navigation inside the original user gesture (iOS/Safari).
+        if (buttonType === 'subscriptionLink' && linkTemplate?.includes(INCY_CRYPT1_TEMPLATE)) {
+            try {
+                window.location.href = formatButtonUrl(button)
+            } catch (error) {
+                notifications.show({
+                    title: 'INCY',
+                    message: error instanceof Error ? error.message : 'INCY link error',
+                    color: 'red'
+                })
+            }
+            return
+        }
 
         if (SHOW_QR_BUTTON_TYPES.has(buttonType) || linkTemplate === SHOW_QR_TEMPLATE) {
             await openQrModal()
@@ -280,6 +315,13 @@ export const InstallationGuideConnector = (props: IProps) => {
                         {t(button.text)}
                     </Button>
                 ))}
+                {isIncy && !hasConfiguredQr && buttons.some((button) =>
+                    getButtonLinkTemplate(button)?.includes(INCY_CRYPT1_TEMPLATE)
+                ) && (
+                    <Button onClick={openQrModal} radius="md" variant={variant}>
+                        {currentLang === 'ru' ? 'QR-код INCY' : 'INCY QR'}
+                    </Button>
+                )}
             </Group>
         )
     }
